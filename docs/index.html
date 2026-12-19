@@ -126,6 +126,26 @@ a{color:var(--brass-strong)}
 .route li span{color:var(--muted);font-size:13.5px;display:block}
 .route .none{color:var(--muted);font-size:15px;margin:8px 0 0}
 
+/* Optimizer + farming */
+.opt-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.opt-controls label{font-weight:700;font-size:15.5px}
+.opt-controls input{width:96px;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-family:"IBM Plex Mono",monospace;font-size:16px;text-align:center}
+.opt-summary{border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:13px 15px;margin-bottom:14px}
+.opt-summary .big{font-family:"IBM Plex Mono",monospace;font-size:26px;line-height:1.15;font-weight:600}
+.opt-summary p{margin:4px 0 0;font-size:14.5px;color:var(--muted)}
+.opt-summary p strong{color:var(--ink)}
+.opt-note{font-size:14px;color:var(--muted);margin:10px 0 0}
+.farm-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+@media(max-width:700px){.farm-grid{grid-template-columns:1fr}}
+.farm-group{border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:13px 15px}
+.farm-group h3{margin:0;font-size:16.5px;display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.farm-group h3 .best{font-family:"IBM Plex Mono",monospace;font-size:12.5px;color:var(--brass-strong);white-space:nowrap}
+.farm-group .fnote{margin:2px 0 6px;font-size:13px;color:var(--muted)}
+.farm-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px dashed var(--line);font-size:14.5px}
+.farm-row .who{display:block;font-size:12.5px;color:var(--muted)}
+.farm-row .fp{font-family:"IBM Plex Mono",monospace;font-weight:600;white-space:nowrap}
+.farm-row .fp.guinea{color:var(--brass-strong)}
+
 /* Sections below */
 .section{margin-top:22px;padding:20px 18px}
 .section h2{margin:0 0 6px;font-size:24px}
@@ -257,6 +277,41 @@ html[data-hatch-target="tv"] .hero h1{font-size:84px}
       </section>
     </aside>
   </div>
+
+  <!-- HOLD OPTIMIZER -->
+  <section class="panel section" aria-labelledby="opt-h">
+    <h2 id="opt-h">The hold optimizer</h2>
+    <p>The reckoning above totals what you're already carrying. This picks a load from that cargo: tell it how many units your hold takes, and it selects units greedily by value — highest Piastre-equivalent per unit first (Guineas at the 20-Piastre sell-back rate), until the hold is full or the cargo you've entered runs out. Anything you entered that doesn't make the cut is listed as left on the dock. If you haven't entered any cargo yet, it instead shows a best-goods list — one of each good in price order, up to capacity — as a guide to what to hunt for, not a load from your cargo.</p>
+    <div class="opt-controls">
+      <label for="optCap">Hold capacity (units)</label>
+      <input type="number" id="optCap" min="0" max="999" value="12" inputmode="numeric" aria-label="Hold capacity in units">
+      <button class="btn" type="button" data-cap="6">6</button>
+      <button class="btn" type="button" data-cap="12">12</button>
+      <button class="btn" type="button" data-cap="24">24</button>
+      <button class="btn" type="button" data-cap="48">48</button>
+      <button class="btn primary" type="button" id="optApply">Put this load in my hold</button>
+    </div>
+    <div class="opt-summary">
+      <div class="big" id="optTotal">—</div>
+      <p id="optMode">Best-goods list — not a load from your cargo.</p>
+      <p>Worth <strong id="optConverted">0 Piastre</strong> in spendable coin, selling across <strong id="optStops">0</strong> faction bases.</p>
+    </div>
+    <div class="table-wrap">
+      <table class="opt-table">
+        <thead><tr><th>Good — best first</th><th>Sells to</th><th class="num">Price each</th><th class="num">Units</th><th class="num">Line value</th></tr></thead>
+        <tbody id="optBody"></tbody>
+      </table>
+    </div>
+    <p class="opt-note">Guinea pieces are reckoned at the Smuggler Provisioner's 20-Piastre sell-back rate — the same rate the totals rail uses — so a 5-Guinea relic ranks as 100 Piastre of hold space.</p>
+    <p class="opt-note" id="optBehind"></p>
+  </section>
+
+  <!-- FARMING VIEW -->
+  <section class="panel section" aria-labelledby="farm-h">
+    <h2 id="farm-h">Where the money is — the farming view</h2>
+    <p>The same 28 goods, read by where they come from instead of who buys them. If you need Piastre, hunt from the top of this list: boarding a ship beats everything else in the game, the Crocodile Head is the richest single creature drop, and the 5-Piastre silver at the bottom is barely worth the space it takes.</p>
+    <div class="farm-grid" id="farmGrid"></div>
+  </section>
 
   <!-- ARBITRAGE -->
   <section class="panel section" aria-labelledby="arb-h">
@@ -492,6 +547,7 @@ function updateTotals(){
     note.textContent="Ordered by payout, not geography — island positions differ in every world, so follow your quest markers between stops.";
     rp.appendChild(note);
   }
+  if (typeof optReady !== "undefined" && optReady) { renderOpt(); }
 }
 
 /* Arbitrage table */
@@ -505,6 +561,136 @@ ITEMS.filter(function(it){ return typeof it.merchant==="number"; })
     tr.innerHTML="<td><strong>"+it.n+"</strong></td><td>"+FACTIONS[it.f].short+"</td><td class='num'>"+fmt(it.merchant)+"</td><td class='num'>"+fmt(it.p)+"</td><td class='num'>"+pill+"</td>";
     arbBody.appendChild(tr);
   });
+
+/* Hold optimizer — greedy by Piastre-equivalent unit value over the cargo entered above
+   (Guineas at the 20-Piastre sell-back rate). If no cargo is entered, fall back to a
+   best-goods list: one of each good in price order, up to capacity. */
+function unitValue(it){ return it.c==="G" ? it.p*20 : it.p; }
+var ranked = ITEMS.map(function(it,i){ return {it:it,i:i}; }).sort(function(a,b){
+  var d = unitValue(b.it)-unitValue(a.it); if(d) return d;
+  if(a.it.c!==b.it.c) return a.it.c==="P" ? -1 : 1;
+  return a.it.n < b.it.n ? -1 : 1;
+});
+var optLoad = {};
+var optLeft = {};
+var optFallback = false;
+var optReady = false;
+function computeOpt(cap){
+  optLoad = {}; optLeft = {}; optFallback = false;
+  var totalEntered = 0;
+  ITEMS.forEach(function(_,i){ totalEntered += qty[i]||0; });
+  if(totalEntered === 0){
+    optFallback = true;
+    var n = Math.min(cap, ranked.length);
+    for(var k=0;k<n;k++){ optLoad[ranked[k].i] = 1; }
+    return;
+  }
+  var left = cap;
+  ranked.forEach(function(x){
+    var avail = qty[x.i]||0;
+    if(!avail) return;
+    var take = Math.min(avail, left);
+    if(take > 0){ optLoad[x.i] = take; left -= take; }
+    if(avail > take){ optLeft[x.i] = avail - take; }
+  });
+}
+var capInput = document.getElementById("optCap");
+function renderOpt(){
+  var cap = parseInt(capInput.value,10);
+  if(isNaN(cap) || cap < 0) cap = 0;
+  if(cap > 999) cap = 999;
+  computeOpt(cap);
+  var tP = 0, tG = 0, stops = {};
+  var rows = "";
+  ranked.forEach(function(x, rank){
+    var u = optLoad[x.i] || 0; if(!u) return;
+    var it = x.it;
+    if(it.c === "P") tP += it.p*u; else tG += it.p*u;
+    stops[it.f] = true;
+    rows += "<tr><td><strong>"+(rank+1)+" · "+it.n+"</strong></td><td>"+FACTIONS[it.f].name+"</td><td class='num'>"+fmt(it.p)+" "+curLabel(it.c)+"</td><td class='num'>"+u+"</td><td class='num'>"+fmt(it.p*u)+" "+curLabel(it.c)+"</td></tr>";
+  });
+  if(cap === 0){
+    document.getElementById("optBody").innerHTML = '<tr><td colspan="5">Set a capacity above zero and the selected load appears here.</td></tr>';
+  } else if(optFallback){
+    document.getElementById("optBody").innerHTML = rows || '<tr><td colspan="5">No goods to list at this capacity.</td></tr>';
+  } else {
+    document.getElementById("optBody").innerHTML = rows || '<tr><td colspan="5">No entered cargo fits at this capacity.</td></tr>';
+  }
+  var parts = []; if(tP) parts.push(fmt(tP)+" Piastre"); if(tG) parts.push(fmt(tG)+" Guineas");
+  document.getElementById("optTotal").textContent = cap === 0 ? "—" : (parts.length ? parts.join(" + ") : "0 Piastre");
+  document.getElementById("optConverted").textContent = fmt(tP + tG*20)+" Piastre";
+  var nStops = Object.keys(stops).length;
+  document.getElementById("optStops").textContent = nStops + (nStops === 1 ? " base" : " bases");
+  var modeEl = document.getElementById("optMode");
+  if(modeEl){
+    modeEl.textContent = optFallback
+      ? "Best-goods list — not a load from your cargo. You haven't entered any quantities yet, so this shows one of each good in value order."
+      : "Load from your cargo — selected greedily by unit value from the quantities you entered above, until the hold is full or your cargo runs out.";
+  }
+  var behindEl = document.getElementById("optBehind");
+  if(optFallback){
+    behindEl.textContent = cap > 0 ? "Enter quantities in Your hold above and the optimizer will pick a load from that cargo and show what's left on the dock." : "";
+  } else {
+    var leftList = [];
+    var used = 0;
+    ranked.forEach(function(x){
+      if(optLeft[x.i]) leftList.push(optLeft[x.i]+" × "+x.it.n);
+      if(optLoad[x.i]) used += optLoad[x.i];
+    });
+    if(leftList.length){
+      behindEl.textContent = "Left on the dock — entered but not selected at this capacity: "+leftList.join(", ")+".";
+    } else if(cap > 0){
+      var spare = cap - used;
+      behindEl.textContent = "Nothing left on the dock — everything you entered fits." + (spare > 0 ? " "+spare+" unit"+(spare===1?"":"s")+" of capacity spare." : "");
+    } else {
+      var allLeft = [];
+      ranked.forEach(function(x){ if(qty[x.i]) allLeft.push(qty[x.i]+" × "+x.it.n); });
+      behindEl.textContent = allLeft.length ? "Left on the dock — entered but not selected at this capacity: "+allLeft.join(", ")+"." : "";
+    }
+  }
+}
+capInput.addEventListener("input", renderOpt);
+document.querySelectorAll("button[data-cap]").forEach(function(b){
+  b.addEventListener("click", function(){ capInput.value = b.getAttribute("data-cap"); renderOpt(); });
+});
+document.getElementById("optApply").addEventListener("click", function(){
+  ITEMS.forEach(function(_,i){ qty[i] = optLoad[i] || 0; });
+  renderCargo();
+  renderOpt();
+  document.getElementById("tot-h").scrollIntoView({behavior:"smooth", block:"center"});
+});
+optReady = true;
+renderOpt();
+
+/* Farming view — the same goods grouped by source, richest source first */
+var FARM = [
+  {name:"Naval combat — boarding", note:"Board an enemy ship and strip her cargo. The richest hunting in Windrose.", items:["Luxuries","Specialized Tools","Munitions"]},
+  {name:"Naval combat — spoils", note:"Cargo taken from ships sunk or boarded.", items:["Contraband","Naval Supplies","Medicine","Spirits","Provisions"]},
+  {name:"Ruins", note:"Ancient treasure — paid in Guineas, not Piastre.", items:["Gold Mask of the Priest","Gold Temple Jug","Pot with Golden Horns"]},
+  {name:"Chests", note:"In camps, wrecks and strongholds — and off the creatures that guard them.", items:["Gold Vase of the Chief","Silver Earring","Bone Beads","Wooden Talisman","Clay Vase","Ancient Incense Burner","Ancient Chalice"]},
+  {name:"Crocodiles — Cursed Swamp", note:"The richest single creature drop in the game.", items:["Crocodile Head"]},
+  {name:"Wolves — Foothills", note:"", items:["Wolf Head"]},
+  {name:"Mountain goats", note:"Only the leader's head has a buyer.", items:["Head of a Mountain Goat Leader"]},
+  {name:"Crafted & scavenged", note:"Repair kits — craft them, or loot them from chests and naval fights.", items:["Master Combat Repair Kit","Combat Repair Kit"]},
+  {name:"Coastal Jungle", note:"Dodos, boars and crabs along the shore.", items:["Dodo Head","Boar Head","Crab Shell"]},
+  {name:"The Drowned", note:"Small silver. Barely worth the hold space.", items:["Silver Spoon","Silver Button"]}
+];
+var byName = {}; ITEMS.forEach(function(it){ byName[it.n] = it; });
+var farmEl = document.getElementById("farmGrid");
+FARM.forEach(function(g){
+  var goods = g.items.map(function(n){ return byName[n]; }).filter(Boolean)
+    .sort(function(a,b){ return unitValue(b)-unitValue(a); });
+  if(!goods.length) return;
+  var best = goods[0];
+  var div = document.createElement("div"); div.className = "farm-group";
+  var html = "<h3>"+g.name+"<span class='best'>best "+fmt(best.p)+" "+curLabel(best.c)+"</span></h3>";
+  if(g.note) html += "<p class='fnote'>"+g.note+"</p>";
+  goods.forEach(function(it){
+    html += "<div class='farm-row'><span>"+it.n+"<span class='who'>Sell to "+FACTIONS[it.f].name+"</span></span><span class='fp"+(it.c==="G" ? " guinea" : "")+"'>"+fmt(it.p)+" "+curLabel(it.c)+"</span></div>";
+  });
+  div.innerHTML = html;
+  farmEl.appendChild(div);
+});
 
 renderCargo();
 </script>
