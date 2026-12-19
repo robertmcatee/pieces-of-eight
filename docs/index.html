@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Pieces of Eight — Windrose Faction Trade Planner</title>
+<script id="hatch-space-target">
+    (() => {
+      const params = new URLSearchParams(location.hash.slice(1));
+      const root = document.documentElement;
+      const target = params.get("hatch_target");
+      if (target === "tv" || target === "charm" || target === "display_glasses") root.dataset.hatchTarget = target;
+      const widget = params.get("hatch_view") === "widget";
+      root.dataset.hatchView = widget ? "widget" : "app";
+      if (widget) {
+        root.dataset.hatchWidget = params.get("hatch_widget") || "default";
+        root.dataset.hatchInstance = params.get("hatch_instance") || "";
+        const sizes = ["small", "medium", "large", "watch", "watch_round"];
+        root.dataset.hatchSize = sizes.includes(params.get("hatch_size")) ? params.get("hatch_size") : "small";
+        const style = document.createElement("style");
+        style.textContent = 'html[data-hatch-view="widget"], html[data-hatch-view="widget"] body { background: transparent; }';
+        document.head.prepend(style);
+      }
+    })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f3efe6; --surface:#fffdf6; --surface2:#ece5d3; --ink:#1a2332; --muted:#5c6575; --line:#d8cfb8;
+  --brass:#8a6d1b; --brass-strong:#6e5510; --gold-bg:#f5e6b8;
+  --navy:#16283f; --navy-ink:#eef2f7;
+  --green:#1a7a3a; --green-bg:#dff3e3; --amber:#9a6a00; --amber-bg:#fdeec2; --red:#b42318; --red-bg:#fde3df;
+  --radius:16px;
+  --shadow:0 10px 30px rgba(22,40,63,.10);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0e1622; --surface:#162233; --surface2:#1d2f47; --ink:#eef2f7; --muted:#a8b4c4; --line:#2e435e;
+    --brass:#d9b45b; --brass-strong:#e8c87a; --gold-bg:#3a3115;
+    --navy:#0a111d; --navy-ink:#eef2f7;
+    --green:#4ade80; --green-bg:#14301f; --amber:#fbbf24; --amber-bg:#3a2f0f; --red:#f87171; --red-bg:#3a1713;
+    --shadow:0 10px 30px rgba(0,0,0,.35);
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Source Serif 4",Georgia,serif;font-size:17px;line-height:1.55;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:36px}
+a{color:var(--brass-strong)}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+.wrap{max-width:1180px;margin:0 auto;padding:0 18px 48px}
+
+/* Header */
+.hero{background:var(--navy);color:var(--navy-ink);margin:0 -18px;padding:34px 22px 28px;position:relative;overflow:hidden}
+.hero::after{content:"✦ ✦ ✦";position:absolute;right:18px;top:14px;opacity:.25;letter-spacing:.4em;font-size:13px}
+.hero h1{font-family:"Pirata One",serif;font-weight:400;font-size:clamp(44px,8vw,72px);line-height:.95;margin:0;letter-spacing:.01em;color:#f2d98c}
+.hero .sub{font-size:clamp(17px,2.6vw,21px);max-width:640px;margin:12px 0 0;color:#cbd6e6}
+.hero .sub strong{color:#fff}
+.coin-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.coin{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:7px 13px;font-size:14px}
+.coin b{font-family:"IBM Plex Mono",monospace;color:#f2d98c}
+.rule{margin:18px 0 0;padding:13px 15px;background:rgba(242,217,140,.12);border:1px solid rgba(242,217,140,.35);border-radius:12px;font-size:15.5px;max-width:720px}
+.rule strong{color:#f2d98c}
+
+/* Layout */
+.layout{display:grid;grid-template-columns:1fr 360px;gap:22px;align-items:start;margin-top:22px}
+@media(max-width:860px){.layout{grid-template-columns:1fr}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.panel-head{padding:18px 18px 0}
+.panel-head h2{margin:0;font-size:24px;line-height:1.15}
+.panel-head p{margin:6px 0 0;color:var(--muted);font-size:15px}
+.controls{padding:14px 18px;display:flex;flex-wrap:wrap;gap:10px;border-bottom:1px solid var(--line)}
+.controls input[type="search"]{flex:1 1 200px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:7px;padding:0 18px 14px}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 13px;font:inherit;font-size:14px;cursor:pointer;min-height:36px}
+.chip[aria-pressed="true"]{background:var(--navy);color:#fff;border-color:var(--navy)}
+@media(prefers-color-scheme:dark){.chip[aria-pressed="true"]{background:#f2d98c;color:#16283f;border-color:#f2d98c}}
+.actions{display:flex;flex-wrap:wrap;gap:8px;padding:0 18px 16px}
+.btn{border-radius:10px;border:1px solid var(--line);background:var(--surface2);color:var(--ink);padding:9px 14px;font:inherit;font-size:15px;cursor:pointer;min-height:40px}
+.btn.primary{background:var(--navy);color:#fff;border-color:var(--navy)}
+.btn:active{transform:translateY(1px)}
+
+/* Cargo list */
+.faction-group{border-top:1px solid var(--line)}
+.faction-group:first-of-type{border-top:none}
+.faction-title{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:16px 18px 4px}
+.faction-title h3{margin:0;font-size:18px}
+.faction-title span{font-size:13px;color:var(--muted);text-align:right}
+.item{display:grid;grid-template-columns:1fr auto;gap:6px 14px;padding:11px 18px;border-top:1px dashed var(--line)}
+.item:first-of-type{border-top:none}
+.item-name{font-weight:700;font-size:16.5px}
+.item-meta{font-size:13.5px;color:var(--muted)}
+.price{font-family:"IBM Plex Mono",monospace;font-weight:600;white-space:nowrap;text-align:right}
+.price small{display:block;font-family:"Source Serif 4",serif;font-weight:400;color:var(--muted);font-size:12.5px}
+.price.guinea{color:var(--brass-strong)}
+.stepper{grid-column:1/-1;display:flex;align-items:center;gap:8px}
+.stepper button{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:20px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.stepper input{width:64px;text-align:center;padding:8px 6px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-family:"IBM Plex Mono",monospace;font-size:16px}
+.stepper .line-total{margin-left:auto;font-family:"IBM Plex Mono",monospace;font-size:14px;color:var(--muted)}
+.stepper .line-total.has{color:var(--ink);font-weight:600}
+.empty{padding:22px 18px;color:var(--muted);display:none}
+
+/* Totals rail */
+.rail{position:sticky;top:14px;display:grid;gap:16px}
+@media(max-width:860px){.rail{position:static}}
+.total-hero{padding:18px}
+.total-hero .label{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.grand{font-family:"IBM Plex Mono",monospace;font-size:36px;line-height:1.1;font-weight:600;margin:4px 0 2px}
+.grand small{font-size:16px;color:var(--muted);font-weight:500}
+.converted{font-size:14.5px;color:var(--muted);margin:6px 0 0}
+.converted strong{color:var(--ink)}
+.faction-totals{padding:6px 18px 14px;display:grid;gap:10px}
+.ft{border:1px solid var(--line);border-radius:12px;padding:11px 13px;background:var(--bg)}
+.ft-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.ft-top b{font-size:15.5px}
+.ft-top .amt{font-family:"IBM Plex Mono",monospace;font-weight:600;white-space:nowrap}
+.ft p{margin:3px 0 0;font-size:13px;color:var(--muted)}
+.ft.zero{opacity:.55}
+.route{padding:6px 18px 18px}
+.route ol{margin:8px 0 0;padding-left:22px}
+.route li{margin:8px 0;font-size:15.5px}
+.route li span{color:var(--muted);font-size:13.5px;display:block}
+.route .none{color:var(--muted);font-size:15px;margin:8px 0 0}
+
+/* Sections below */
+.section{margin-top:22px;padding:20px 18px}
+.section h2{margin:0 0 6px;font-size:24px}
+.section>p{margin:0 0 14px;color:var(--muted);font-size:15.5px;max-width:720px}
+.table-wrap{overflow:hidden}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:10px 10px;text-align:left;border-top:1px solid var(--line);vertical-align:top}
+th{border-top:none;font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+td.num,th.num{text-align:right;font-family:"IBM Plex Mono",monospace;white-space:nowrap}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:13px;font-weight:700;font-family:"IBM Plex Mono",monospace}
+.pill.good{background:var(--green-bg);color:var(--green)}
+.pill.flat{background:var(--amber-bg);color:var(--amber)}
+.pill.bad{background:var(--red-bg);color:var(--red)}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media(max-width:700px){.steps{grid-template-columns:1fr}}
+.step{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--bg)}
+.step b{display:block;font-size:16px;margin-bottom:4px}
+.step p{margin:0;font-size:14.5px;color:var(--muted)}
+.notes{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:700px){.notes{grid-template-columns:1fr}}
+.note{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--bg)}
+.note b{display:block;margin-bottom:4px}
+.note p{margin:0;font-size:14.5px;color:var(--muted)}
+@media(max-width:600px){
+  table{font-size:13.5px;table-layout:fixed;width:100%}
+  th,td{padding:8px 5px;overflow-wrap:break-word}
+  td.num,th.num{font-size:12.5px}
+  table th:nth-child(2),table td:nth-child(2){display:none}
+  table th:nth-child(1),table td:nth-child(1){width:36%}
+  table th:nth-child(3),table td:nth-child(3){width:22%}
+  table th:nth-child(4),table td:nth-child(4){width:20%}
+  table th:nth-child(5),table td:nth-child(5){width:22%}
+  .pill{padding:2px 6px;font-size:12px}
+}
+.sources{font-size:14px;color:var(--muted)}
+.sources li{margin:6px 0}
+footer{margin-top:26px;font-size:13.5px;color:var(--muted);text-align:center;padding:0 10px}
+
+/* Widget */
+#widget{display:none}
+html[data-hatch-view="widget"] #app{display:none}
+html[data-hatch-view="widget"] #widget{display:block}
+html[data-hatch-view="widget"] body{padding:0}
+.widget-inner{padding:14px 12px 8px;font-family:"Source Serif 4",Georgia,serif;color:var(--ink)}
+.widget-inner .w-title{font-family:"Pirata One",serif;font-size:20px;color:var(--brass-strong);line-height:1}
+.widget-inner .w-big{font-family:"IBM Plex Mono",monospace;font-size:30px;line-height:34px;font-weight:500;margin-top:4px}
+.widget-inner .w-sub{font-size:13px;line-height:18px;color:var(--muted)}
+.widget-inner ul{list-style:none;margin:8px 0 0;padding:0}
+.widget-inner li{display:flex;justify-content:space-between;gap:10px;font-size:14px;line-height:20px;padding:4px 0;border-top:1px solid var(--line)}
+.widget-inner li b{font-family:"IBM Plex Mono",monospace;font-weight:600;white-space:nowrap}
+html[data-hatch-size="small"] .w-medium,html[data-hatch-size="small"] .w-large{display:none}
+html[data-hatch-size="medium"] .w-large{display:none}
+html[data-hatch-size="watch"] .w-medium,html[data-hatch-size="watch"] .w-large,html[data-hatch-size="watch_round"] .w-medium,html[data-hatch-size="watch_round"] .w-large{display:none}
+html[data-hatch-target="tv"] .hero h1{font-size:84px}
+</style>
+</head>
+<body>
+
+<!-- WIDGET VIEW -->
+<section id="widget" aria-label="Pieces of Eight widget">
+  <div class="widget-inner">
+    <div class="w-title">Pieces of Eight</div>
+    <div class="w-big">250 Piastre</div>
+    <div class="w-sub">Top price — Luxuries &amp; Specialized Tools.</div>
+    <ul class="w-medium">
+      <li><span>Luxuries → Smugglers</span><b>250</b></li>
+      <li><span>Tools → Brethren</span><b>250</b></li>
+    </ul>
+    <ul class="w-large">
+      <li><span>Contraband → Smugglers</span><b>150</b></li>
+      <li><span>Naval Supplies → Brethren</span><b>150</b></li>
+      <li><span>Medicine → Tortuga faction</span><b>100</b></li>
+      <li><span>4 buyers · 28 sellables</span><b></b></li>
+    </ul>
+  </div>
+</section>
+
+<!-- APP VIEW -->
+<main id="app" class="wrap">
+  <header class="hero">
+    <h1>Pieces of Eight</h1>
+    <p class="sub">The <strong>Windrose</strong> faction trade planner. Load your hold, and it reckons — base by base — what your cargo is worth in Piastre and Guineas before you sail.</p>
+    <div class="coin-row" aria-label="Key facts">
+      <span class="coin"><b>4</b> faction buyers</span>
+      <span class="coin"><b>28</b> sellable goods</span>
+      <span class="coin"><b>8</b> trade goods</span>
+      <span class="coin"><b>250</b> Piastre top price</span>
+    </div>
+    <p class="rule"><strong>The one rule that matters:</strong> the town of Tortuga buys nothing — it only hosts the Provisioners. Every Buyer sits at a faction main base, and each one only takes its own goods at a fixed price. That includes the People of Tortuga: despite the name, their Buyer is at their own main base (the villa), not in town. Haul to the wrong coast and you haul for free.</p>
+  </header>
+
+  <div class="layout">
+    <!-- CARGO -->
+    <section class="panel" aria-labelledby="cargo-h">
+      <div class="panel-head">
+        <h2 id="cargo-h">Your hold</h2>
+        <p>Tap + / − or type a quantity for everything you're carrying. Prices are the fixed Buyer prices from the item text — they don't fluctuate.</p>
+      </div>
+      <div class="controls">
+        <input type="search" id="search" placeholder="Search cargo — e.g. luxuries, wolf, chalice…" aria-label="Search cargo items">
+      </div>
+      <div class="chips" id="chips" role="group" aria-label="Filter by faction"></div>
+      <div class="actions">
+        <button class="btn primary" id="sampleBtn" type="button">Try a sample boarding haul</button>
+        <button class="btn" id="clearBtn" type="button">Clear hold</button>
+      </div>
+      <div id="cargoList"></div>
+      <p class="empty" id="emptyMsg">Nothing matches that search. Try a shorter word — “gold”, “head”, “silver”.</p>
+    </section>
+
+    <!-- TOTALS -->
+    <aside class="rail">
+      <section class="panel total-hero" aria-labelledby="tot-h">
+        <div class="label" id="tot-h">Whole haul — if you visit every buyer</div>
+        <div class="grand"><span id="grandPiastre">0</span> <small>Piastre</small></div>
+        <div class="grand" style="font-size:24px"><span id="grandGuineas">0</span> <small>Guineas</small></div>
+        <p class="converted" id="convertedLine">Guineas sell on to the Smuggler Provisioner at <strong>20 Piastre each</strong> — so this hold is worth <strong id="convertedVal">0 Piastre</strong> in spendable coin.</p>
+        <p class="converted" id="itemsLine">0 items in the hold · 0 stops needed</p>
+      </section>
+
+      <section class="panel" aria-labelledby="bybase-h">
+        <div class="panel-head"><h2 id="bybase-h" style="font-size:20px">Worth at each base</h2></div>
+        <div class="faction-totals" id="factionTotals"></div>
+      </section>
+
+      <section class="panel route" aria-labelledby="route-h">
+        <div class="panel-head" style="padding-left:0;padding-right:0"><h2 id="route-h" style="font-size:20px">Your sailing order</h2></div>
+        <div id="routePlan"></div>
+      </section>
+    </aside>
+  </div>
+
+  <!-- ARBITRAGE -->
+  <section class="panel section" aria-labelledby="arb-h">
+    <h2 id="arb-h">The Trade Goods Merchant check</h2>
+    <p>Every main base also has a Trade Goods Merchant who <em>sells</em> all eight trade goods at the same prices everywhere. Set the merchant's price beside the Buyer's price and five goods clear a clean +50 Piastre a crate. Two lose money bought this way — only carry those if you looted them. This is the closest thing Windrose has to a trade route.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Good</th><th>Buyer</th><th class="num">Merchant sells at</th><th class="num">Buyer pays</th><th class="num">Margin</th></tr></thead>
+        <tbody id="arbBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- HOW IT WORKS -->
+  <section class="panel section" aria-labelledby="how-h">
+    <h2 id="how-h">How selling works in Windrose</h2>
+    <p></p>
+    <div class="steps">
+      <div class="step"><b>1 · Sort by the tooltip</b><p>Every sellable item carries a “can be sold to” line in its description. No line, no buyer — weapons, tools and armour are better dismantled at a Disassembly Bench.</p></div>
+      <div class="step"><b>2 · Sail to the main base</b><p>No Buyer works in the town of Tortuga — not even the People of Tortuga's, who take your Provisions and Medicine at their own main base. Bases are found through quest chains — the Smugglers via <em>Underground Network</em>, the Buccaneers through their questline — and their islands differ per world, so follow quest markers, not coordinates.</p></div>
+      <div class="step"><b>3 · Sell to the Buyer, not the Provisioner</b><p>Each hub has several NPCs. Only the Buyer takes your goods. The Provisioner is where you <em>spend</em> — plans, contracts and the Guinea exchange.</p></div>
+    </div>
+  </section>
+
+  <!-- NOTES -->
+  <section class="panel section" aria-labelledby="notes-h">
+    <h2 id="notes-h">Coin, contracts &amp; caveats</h2>
+    <p></p>
+    <div class="notes">
+      <div class="note"><b>Guineas are the gold coin</b><p>Ancient treasure pays in Guineas, not Piastre. Guineas buy cosmetic and building sets at Provisioners. The Smuggler Provisioner exchanges them both ways — 50 Piastre to buy one, only 20 Piastre back when you sell — so spend Guineas on sets before you ever convert them.</p></div>
+      <div class="note"><b>Merchant Contracts</b><p>From reputation Rank 2 (100 points), a faction Provisioner in Tortuga sells a Merchant Contract for 100 Piastre that delivers resources to your base — a separate system from selling loot, and often the better use of 100 Piastre early.</p></div>
+      <div class="note"><b>Fixed prices, Early Access</b><p>There is no supply-and-demand market: no price trends, no dynamic economy. Figures here are the fixed prices as of game version 0.10.0.9 (Early Access, Oct 2026) and can change with patches. One source lists Silver Earring at 15 Piastre; the majority of guides and the game database put it at 10, which is what this planner uses.</p></div>
+      <div class="note"><b>Not everything has a buyer yet</b><p>Items such as pearls and Triton's Horn have no confirmed buyer in the current Early Access build. If it isn't in the hold list above, don't plan a voyage around selling it.</p></div>
+    </div>
+  </section>
+
+  <section class="panel section" aria-labelledby="src-h">
+    <h2 id="src-h" style="font-size:20px">Sources</h2>
+    <ul class="sources">
+      <li><a href="https://www.method.gg/windrose/how-to-get-piastre-in-windrose-all-sources-of-piastre-and-most-efficient-farming-methods" target="_blank" rel="noopener">Method — Where to sell items in Windrose &amp; all sources of Piastre</a> (full item, source and price tables by faction)</li>
+      <li><a href="https://banrado.de/en/windrose-resources-trading" target="_blank" rel="noopener">Banrado — Windrose Trading Guide 2026</a> (prices extracted from game data, v0.10.0.9; Trade Goods Merchant pricing and margins)</li>
+      <li><a href="https://www.keengamer.com/articles/guides/how-to-sell-items-in-windrose/" target="_blank" rel="noopener">KeenGamer — How to sell items in Windrose</a> (faction lists cross-check)</li>
+      <li><a href="https://nodecraft.com/support/games/windrose/how-to-sell-items-in-windrose" target="_blank" rel="noopener">Nodecraft — How to sell items in Windrose</a> (buyer locations and treasure prices cross-check)</li>
+    </ul>
+  </section>
+
+  <footer>Prices fixed at build time from the sources above · Windrose is in Early Access — check the item tooltip in game if a patch has landed.</footer>
+</main>
+
+<script>
+var FACTIONS = {
+  smugglers: { name: "Smugglers of Port Royal", short: "Smugglers", note: "Treasure & contraband · via Underground Network quest" },
+  buccaneers: { name: "Rogue Buccaneers", short: "Buccaneers", note: "Trophies, spirits & munitions · buyer in the central tent" },
+  tortuga: { name: "People of Tortuga", short: "People of Tortuga", note: "Provisions & medicine · buyer in the villa at their main base — not in Tortuga town" },
+  brethren: { name: "Brethren of the Coast", short: "Brethren", note: "Naval supplies & tools · unlocks later in the game" }
+};
+var FACTION_ORDER = ["smugglers","brethren","buccaneers","tortuga"];
+
+/* price = Buyer price. merchant = Trade Goods Merchant sell price (trade goods only). */
+var ITEMS = [
+  /* Smugglers of Port Royal */
+  {n:"Luxuries", f:"smugglers", p:250, c:"P", cat:"Trade good", src:"Naval combat — boarding", merchant:200},
+  {n:"Contraband", f:"smugglers", p:150, c:"P", cat:"Trade good", src:"Naval combat — spoils & boarding", merchant:100},
+  {n:"Silver Spoon", f:"smugglers", p:5, c:"P", cat:"Treasure", src:"Killing Drowned"},
+  {n:"Silver Button", f:"smugglers", p:5, c:"P", cat:"Treasure", src:"Killing Drowned"},
+  {n:"Silver Earring", f:"smugglers", p:10, c:"P", cat:"Treasure", src:"Chests"},
+  {n:"Bone Beads", f:"smugglers", p:5, c:"P", cat:"Treasure", src:"Chests, plague creatures"},
+  {n:"Wooden Talisman", f:"smugglers", p:5, c:"P", cat:"Treasure", src:"Chests, ruins"},
+  {n:"Clay Vase", f:"smugglers", p:5, c:"P", cat:"Treasure", src:"Chests"},
+  {n:"Ancient Incense Burner", f:"smugglers", p:1, c:"G", cat:"Ancient treasure", src:"Chests, plague creatures"},
+  {n:"Ancient Chalice", f:"smugglers", p:1, c:"G", cat:"Ancient treasure", src:"Chests, plague creatures"},
+  {n:"Pot with Golden Horns", f:"smugglers", p:1, c:"G", cat:"Ancient treasure", src:"Ruins, undead"},
+  {n:"Gold Mask of the Priest", f:"smugglers", p:5, c:"G", cat:"Ancient treasure", src:"Ruins"},
+  {n:"Gold Temple Jug", f:"smugglers", p:5, c:"G", cat:"Ancient treasure", src:"Ruins"},
+  {n:"Gold Vase of the Chief", f:"smugglers", p:5, c:"G", cat:"Ancient treasure", src:"Chests, plague creatures"},
+  /* Brethren of the Coast */
+  {n:"Specialized Tools", f:"brethren", p:250, c:"P", cat:"Trade good", src:"Naval combat — boarding", merchant:200},
+  {n:"Naval Supplies", f:"brethren", p:150, c:"P", cat:"Trade good", src:"Naval combat — spoils & boarding", merchant:100},
+  {n:"Master Combat Repair Kit", f:"brethren", p:30, c:"P", cat:"Supplies", src:"Crafting, chests, naval combat"},
+  {n:"Combat Repair Kit", f:"brethren", p:10, c:"P", cat:"Supplies", src:"Crafting, chests, naval combat"},
+  /* Rogue Buccaneers */
+  {n:"Munitions", f:"buccaneers", p:100, c:"P", cat:"Trade good", src:"Naval combat — boarding", merchant:200},
+  {n:"Spirits", f:"buccaneers", p:50, c:"P", cat:"Trade good", src:"Naval combat — spoils & boarding", merchant:100},
+  {n:"Crocodile Head", f:"buccaneers", p:50, c:"P", cat:"Trophy", src:"Crocodiles — Cursed Swamp"},
+  {n:"Wolf Head", f:"buccaneers", p:30, c:"P", cat:"Trophy", src:"Wolves — Foothills"},
+  {n:"Head of a Mountain Goat Leader", f:"buccaneers", p:30, c:"P", cat:"Trophy", src:"Mountain goats"},
+  {n:"Dodo Head", f:"buccaneers", p:20, c:"P", cat:"Trophy", src:"Dodos — Coastal Jungle"},
+  {n:"Boar Head", f:"buccaneers", p:20, c:"P", cat:"Trophy", src:"Boars — Coastal Jungle"},
+  {n:"Crab Shell", f:"buccaneers", p:10, c:"P", cat:"Trophy", src:"Crabs — Coastal Jungle"},
+  /* People of Tortuga */
+  {n:"Medicine", f:"tortuga", p:100, c:"P", cat:"Trade good", src:"Naval combat — spoils & boarding", merchant:50},
+  {n:"Provisions", f:"tortuga", p:50, c:"P", cat:"Trade good", src:"Naval combat — spoils & boarding", merchant:50}
+];
+
+var qty = {};
+ITEMS.forEach(function(it,i){ qty[i]=0; });
+var activeFaction = "all";
+var query = "";
+
+function fmt(n){ return n.toLocaleString("en-US"); }
+function curLabel(c){ return c==="G" ? "Guineas" : "Piastre"; }
+
+/* Chips */
+var chipsEl = document.getElementById("chips");
+var chipDefs = [["all","All factions"]].concat(FACTION_ORDER.map(function(f){ return [f, FACTIONS[f].name]; }));
+chipDefs.forEach(function(d){
+  var b=document.createElement("button");
+  b.type="button"; b.className="chip"; b.textContent=d[1];
+  b.setAttribute("aria-pressed", d[0]==="all" ? "true":"false");
+  b.addEventListener("click", function(){
+    activeFaction=d[0];
+    chipsEl.querySelectorAll(".chip").forEach(function(c){ c.setAttribute("aria-pressed","false"); });
+    b.setAttribute("aria-pressed","true");
+    renderCargo();
+  });
+  chipsEl.appendChild(b);
+});
+
+/* Cargo list */
+var listEl = document.getElementById("cargoList");
+function renderCargo(){
+  listEl.innerHTML="";
+  var anyVisible=false;
+  FACTION_ORDER.forEach(function(f){
+    if(activeFaction!=="all" && activeFaction!==f) return;
+    var groupItems = ITEMS.map(function(it,i){ return {it:it,i:i}; }).filter(function(x){
+      return x.it.f===f && (query==="" || (x.it.n+" "+x.it.cat+" "+x.it.src).toLowerCase().indexOf(query)>-1);
+    });
+    if(!groupItems.length) return;
+    anyVisible=true;
+    var g=document.createElement("div"); g.className="faction-group";
+    var head=document.createElement("div"); head.className="faction-title";
+    head.innerHTML="<h3>"+FACTIONS[f].name+"</h3><span>"+FACTIONS[f].note+"</span>";
+    g.appendChild(head);
+    groupItems.forEach(function(x){
+      var it=x.it, i=x.i;
+      var row=document.createElement("div"); row.className="item";
+      var isG = it.c==="G";
+      row.innerHTML =
+        '<div><div class="item-name">'+it.n+'</div><div class="item-meta">'+it.cat+' · '+it.src+'</div></div>'+
+        '<div class="price'+(isG?' guinea':'')+'">'+fmt(it.p)+' '+curLabel(it.c)+'<small>each</small></div>'+
+        '<div class="stepper">'+
+          '<button type="button" aria-label="Remove one '+it.n+'" data-act="dec" data-i="'+i+'">−</button>'+
+          '<input type="number" min="0" max="999" inputmode="numeric" aria-label="Quantity of '+it.n+'" data-i="'+i+'" value="'+qty[i]+'">'+
+          '<button type="button" aria-label="Add one '+it.n+'" data-act="inc" data-i="'+i+'">+</button>'+
+          '<span class="line-total" id="lt-'+i+'"></span>'+
+        '</div>';
+      g.appendChild(row);
+    });
+    listEl.appendChild(g);
+  });
+  document.getElementById("emptyMsg").style.display = anyVisible ? "none":"block";
+  updateTotals();
+}
+listEl.addEventListener("click", function(e){
+  var b=e.target.closest("button[data-act]"); if(!b) return;
+  var i=+b.getAttribute("data-i");
+  qty[i] = Math.max(0, Math.min(999, qty[i] + (b.getAttribute("data-act")==="inc"?1:-1)));
+  var inp=listEl.querySelector('input[data-i="'+i+'"]'); if(inp) inp.value=qty[i];
+  updateTotals();
+});
+listEl.addEventListener("input", function(e){
+  var inp=e.target.closest("input[data-i]"); if(!inp) return;
+  var i=+inp.getAttribute("data-i");
+  var v=parseInt(inp.value,10); if(isNaN(v)||v<0) v=0; if(v>999) v=999;
+  qty[i]=v; updateTotals();
+});
+document.getElementById("search").addEventListener("input", function(e){
+  query=e.target.value.trim().toLowerCase(); renderCargo();
+});
+document.getElementById("clearBtn").addEventListener("click", function(){
+  ITEMS.forEach(function(_,i){ qty[i]=0; }); renderCargo();
+});
+document.getElementById("sampleBtn").addEventListener("click", function(){
+  ITEMS.forEach(function(_,i){ qty[i]=0; });
+  var sample={"Luxuries":2,"Contraband":3,"Naval Supplies":2,"Specialized Tools":1,"Medicine":2,"Provisions":4,"Spirits":3,"Munitions":1,"Wolf Head":2,"Crocodile Head":1,"Silver Earring":4,"Ancient Chalice":1,"Gold Mask of the Priest":1,"Combat Repair Kit":3};
+  ITEMS.forEach(function(it,i){ if(sample[it.n]) qty[i]=sample[it.n]; });
+  renderCargo();
+  document.getElementById("tot-h").scrollIntoView({behavior:"smooth",block:"center"});
+});
+
+/* Totals + route */
+function factionTotals(){
+  var t={}; FACTION_ORDER.forEach(function(f){ t[f]={P:0,G:0,count:0,lines:[]}; });
+  ITEMS.forEach(function(it,i){
+    if(!qty[i]) return;
+    var ft=t[it.f]; ft[it.c]+= it.p*qty[i]; ft.count+=qty[i];
+    ft.lines.push(qty[i]+" × "+it.n);
+  });
+  return t;
+}
+function updateTotals(){
+  var t=factionTotals();
+  var gP=0,gG=0,totalItems=0,stops=0;
+  var ftEl=document.getElementById("factionTotals"); ftEl.innerHTML="";
+  var routeStops=[];
+  FACTION_ORDER.forEach(function(f){
+    var ft=t[f]; gP+=ft.P; gG+=ft.G; totalItems+=ft.count;
+    var has = ft.count>0; if(has){ stops++; routeStops.push(f); }
+    var parts=[]; if(ft.P) parts.push(fmt(ft.P)+" Piastre"); if(ft.G) parts.push(fmt(ft.G)+" Guineas");
+    var div=document.createElement("div"); div.className="ft"+(has?"":" zero");
+    div.innerHTML='<div class="ft-top"><b>'+FACTIONS[f].name+'</b><span class="amt">'+(parts.length?parts.join(" + "):"—")+'</span></div>'+
+      '<p>'+(has ? ft.count+' item'+(ft.count>1?'s':'')+' · '+ft.lines.join(", ") : 'Nothing for this buyer in your hold')+'</p>';
+    ftEl.appendChild(div);
+  });
+  document.getElementById("grandPiastre").textContent=fmt(gP);
+  document.getElementById("grandGuineas").textContent=fmt(gG);
+  document.getElementById("convertedVal").textContent=fmt(gP + gG*20)+" Piastre";
+  document.getElementById("itemsLine").textContent= totalItems+" item"+(totalItems===1?"":"s")+" in the hold · "+stops+" stop"+(stops===1?"":"s")+" needed";
+  /* line totals */
+  ITEMS.forEach(function(it,i){
+    var el=document.getElementById("lt-"+i); if(!el) return;
+    if(qty[i]>0){ el.textContent="= "+fmt(it.p*qty[i])+" "+curLabel(it.c); el.classList.add("has"); }
+    else { el.textContent=""; el.classList.remove("has"); }
+  });
+  /* route: order stops by value (Piastre + Guinea*20) descending — fewest wasted miles first */
+  var rp=document.getElementById("routePlan");
+  if(!routeStops.length){
+    rp.innerHTML='<p class="none">Add something to your hold and the sailing order appears here — only the bases that owe you coin, best-paying stop first.</p>';
+  } else {
+    routeStops.sort(function(a,b){
+      var va=t[a].P + t[a].G*20, vb=t[b].P + t[b].G*20; return vb-va;
+    });
+    var ol=document.createElement("ol");
+    routeStops.forEach(function(f){
+      var ft=t[f]; var parts=[]; if(ft.P) parts.push(fmt(ft.P)+" Piastre"); if(ft.G) parts.push(fmt(ft.G)+" Guineas");
+      var li=document.createElement("li");
+      li.innerHTML="<strong>"+FACTIONS[f].name+"</strong> — "+parts.join(" + ")+"<span>"+ft.lines.join(", ")+"</span>";
+      ol.appendChild(li);
+    });
+    rp.innerHTML=""; rp.appendChild(ol);
+    var note=document.createElement("p"); note.className="none"; note.style.fontSize="13.5px";
+    note.textContent="Ordered by payout, not geography — island positions differ in every world, so follow your quest markers between stops.";
+    rp.appendChild(note);
+  }
+}
+
+/* Arbitrage table */
+var arbBody=document.getElementById("arbBody");
+ITEMS.filter(function(it){ return typeof it.merchant==="number"; })
+  .sort(function(a,b){ return (b.p-b.merchant)-(a.p-a.merchant); })
+  .forEach(function(it){
+    var m=it.p-it.merchant;
+    var pill = m>0 ? '<span class="pill good">+'+m+'</span>' : (m===0 ? '<span class="pill flat">0</span>' : '<span class="pill bad">'+m+'</span>');
+    var tr=document.createElement("tr");
+    tr.innerHTML="<td><strong>"+it.n+"</strong></td><td>"+FACTIONS[it.f].short+"</td><td class='num'>"+fmt(it.merchant)+"</td><td class='num'>"+fmt(it.p)+"</td><td class='num'>"+pill+"</td>";
+    arbBody.appendChild(tr);
+  });
+
+renderCargo();
+</script>
+</body>
+</html>
